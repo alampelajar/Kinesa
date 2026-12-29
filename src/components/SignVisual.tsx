@@ -488,7 +488,14 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
       contactPoint: { x: 96, y: 98 },
       cue: 'Telunjuk tegak + lengkungan C membentuk D',
     },
-    E: { hands: [{ thumb: 'across', index: 'spread', middle: 'spread', ring: 'spread', pinky: 'curled', rotate: -86 }], cue: '3 jari horizontal ke samping' },
+    E: {
+      hands: [
+        { thumb: 'curve', index: 'curved', middle: 'curved', ring: 'curved', pinky: 'curved', tx: -26, scale: 0.74, flipX: true },
+        { thumb: 'across', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', tx: 30, ty: 2, rotate: -88, scale: 0.74 },
+      ],
+      contactPoint: { x: 100, y: 102 },
+      cue: 'Tangan kiri bentuk C + telunjuk kanan sentuh tengah C',
+    },
     F: {
       hands: [
         { thumb: 'across', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', tx: -24, scale: 0.76, flipX: true },
@@ -526,19 +533,19 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
     L: { hands: [{ thumb: 'side', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled' }], cue: 'Telunjuk tegak + ibu jari ke samping' },
     M: {
       hands: [
-        { thumb: 'side', index: 'up', middle: 'up', ring: 'up', pinky: 'up', tx: -24, ty: 20, rotate: 68, scale: 0.72, flipX: true },
-        { thumb: 'across', index: 'spread', middle: 'spread', ring: 'spread', pinky: 'curled', tx: 16, ty: -18, rotate: 165, scale: 0.72 },
+        { thumb: 'side', index: 'spread', middle: 'spread', ring: 'spread', pinky: 'spread', tx: -4, ty: -8, scale: 0.82 },
+        { thumb: 'across', index: 'up', middle: 'up', ring: 'up', pinky: 'curled', tx: 4, ty: 20, scale: 0.74 },
       ],
-      contactPoint: { x: 96, y: 108 },
-      cue: '3 jari menempel ke bawah di telapak terbuka',
+      contactPoint: { x: 100, y: 112 },
+      cue: '3 jari tegak ke atas menempel di depan telapak terbuka',
     },
     N: {
       hands: [
-        { thumb: 'side', index: 'up', middle: 'up', ring: 'up', pinky: 'up', tx: -24, ty: 20, rotate: 68, scale: 0.72, flipX: true },
-        { thumb: 'across', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled', tx: 16, ty: -18, rotate: 165, scale: 0.72 },
+        { thumb: 'side', index: 'spread', middle: 'spread', ring: 'spread', pinky: 'spread', tx: -4, ty: -8, scale: 0.82 },
+        { thumb: 'across', index: 'up', middle: 'up', ring: 'curled', pinky: 'curled', tx: 4, ty: 20, scale: 0.74 },
       ],
-      contactPoint: { x: 96, y: 108 },
-      cue: '2 jari menempel ke bawah di telapak terbuka',
+      contactPoint: { x: 100, y: 112 },
+      cue: '2 jari tegak ke atas menempel di depan telapak terbuka',
     },
     O: { hands: [{ thumb: 'touchIndex', index: 'touchThumb', middle: 'touchThumb', ring: 'curved', pinky: 'curved' }], contactPoint: { x: 66, y: 96 }, cue: 'Ujung jari bertemu membentuk O' },
     P: {
@@ -557,14 +564,18 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
       contactPoint: { x: 102, y: 112 },
       cue: 'Lingkaran O + telunjuk sentuh bagian bawah',
     },
-    R: { hands: [{ thumb: 'across', index: 'crossed', middle: 'crossed', ring: 'curled', pinky: 'curled' }], cue: 'Silangkan jari tengah & telunjuk' },
+    R: {
+      hands: [{ thumb: 'touchMiddle', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled' }],
+      contactPoint: { x: 86, y: 102 },
+      cue: 'Menjentikkan jari (ibu jari & jari tengah bertemu)',
+    },
     S: {
       hands: [
-        { thumb: 'across', index: 'hook', middle: 'curled', ring: 'curled', pinky: 'curled', tx: -20, rotate: 18, scale: 0.76, flipX: true },
-        { thumb: 'across', index: 'hook', middle: 'curled', ring: 'curled', pinky: 'curled', tx: 20, rotate: -18, scale: 0.76 },
+        { thumb: 'curve', index: 'curved', middle: 'curved', ring: 'curled', pinky: 'curled', tx: -10, ty: -22, scale: 0.68, flipX: true },
+        { thumb: 'curve', index: 'curved', middle: 'curved', ring: 'curled', pinky: 'curled', tx: 12, ty: 22, scale: 0.68 },
       ],
-      contactPoint: { x: 100, y: 84 },
-      cue: 'Kaitkan 2 jari telunjuk saling melengkung',
+      contactPoint: { x: 100, y: 100 },
+      cue: '2 lengkungan C kecil ditumpuk membentuk huruf S',
     },
     T: {
       hands: [
@@ -574,15 +585,18 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
       contactPoint: { x: 96, y: 70 },
       cue: 'Telunjuk tegak + telunjuk horizontal di atas',
     },
-    U: { hands: [{ thumb: 'across', index: 'up', middle: 'up', ring: 'curled', pinky: 'curled' }], cue: 'Telunjuk & tengah tegak rapat' },
+    U: {
+      hands: [{ thumb: 'side', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'spread' }],
+      cue: 'Ibu jari & kelingking terbuka ke atas membentuk U',
+    },
     V: { hands: [{ thumb: 'across', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled' }], cue: 'Telunjuk & tengah terbuka (V)' },
     W: {
       hands: [
-        { thumb: 'side', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled', tx: -28, rotate: -14, scale: 0.74, flipX: true },
-        { thumb: 'side', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled', tx: 28, rotate: 14, scale: 0.74 },
+        { thumb: 'side', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'spread', tx: -34, scale: 0.72, flipX: true },
+        { thumb: 'side', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'spread', tx: 34, scale: 0.72 },
       ],
-      contactPoint: { x: 100, y: 104 },
-      cue: '2 pose V tegak + ibu jari bertemu di tengah',
+      contactPoint: { x: 100, y: 106 },
+      cue: '2 pose U (ibu jari + kelingking), ibu jari bertemu di tengah',
     },
     X: {
       hands: [
@@ -594,11 +608,11 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
     },
     Y: {
       hands: [
-        { thumb: 'across', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled', tx: -20, ty: -10, scale: 0.74, flipX: true },
-        { thumb: 'across', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', tx: 22, ty: 18, rotate: -26, scale: 0.72 },
+        { thumb: 'side', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'spread', tx: -16, ty: -14, scale: 0.72, flipX: true },
+        { thumb: 'across', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', tx: 12, ty: 24, scale: 0.72 },
       ],
-      contactPoint: { x: 98, y: 102 },
-      cue: 'Pose V di atas + telunjuk menempel di bawah',
+      contactPoint: { x: 96, y: 112 },
+      cue: 'Tangan kiri pose U + telunjuk kanan menempel di bawahnya',
     },
     Z: { hands: [{ thumb: 'across', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', rotate: 18 }], motion: 'Z', cue: 'Telunjuk gambar pola Z di udara' },
   }
@@ -612,7 +626,7 @@ interface SignVisualProps {
   className?: string
 }
 
-const BISINDO_SHARED_SINGLE_HAND = new Set(['C', 'I', 'J', 'L', 'O', 'R', 'U', 'V', 'Z'])
+const BISINDO_SHARED_SINGLE_HAND = new Set(['C', 'I', 'J', 'L', 'O', 'V'])
 
 function getRealisticHandImage(system: SignSystem, label: string): string | null {
   if (system === 'SIBI') {
@@ -624,7 +638,8 @@ function getRealisticHandImage(system: SignSystem, label: string): string | null
     if (label === '9') return '/signs/sibi/F.svg'
     return null
   }
-  // BISINDO 1-hand signs that share the exact same manual handshape
+  // BISINDO 1-hand signs that share the exact same manual handshape (per GERKATIN poster)
+  if (label === 'U') return '/signs/sibi/Y.svg'
   if (BISINDO_SHARED_SINGLE_HAND.has(label)) {
     return `/signs/sibi/${label}.svg`
   }
