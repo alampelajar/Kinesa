@@ -616,6 +616,7 @@ const BISINDO_SHARED_SINGLE_HAND = new Set(['C', 'I', 'J', 'L', 'O', 'R', 'U', '
 
 function getRealisticHandImage(system: SignSystem, label: string): string | null {
   if (system === 'SIBI') {
+    if (label === 'T') return '/signs/sibi/T.jpg'
     if (/^[A-Z]$/.test(label)) return `/signs/sibi/${label}.svg`
     if (label === '0') return '/signs/sibi/O.svg'
     if (label === '2') return '/signs/sibi/V.svg'
