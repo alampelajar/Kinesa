@@ -612,8 +612,54 @@ interface SignVisualProps {
   className?: string
 }
 
+const BISINDO_SHARED_SINGLE_HAND = new Set(['C', 'I', 'J', 'L', 'O', 'R', 'U', 'V', 'Z'])
+
+function getRealisticHandImage(system: SignSystem, label: string): string | null {
+  if (system === 'SIBI') {
+    if (/^[A-Z]$/.test(label)) return `/signs/sibi/${label}.svg`
+    if (label === '0') return '/signs/sibi/O.svg'
+    if (label === '2') return '/signs/sibi/V.svg'
+    if (label === '6') return '/signs/sibi/W.svg'
+    if (label === '9') return '/signs/sibi/F.svg'
+    return null
+  }
+  // BISINDO 1-hand signs that share the exact same manual handshape
+  if (BISINDO_SHARED_SINGLE_HAND.has(label)) {
+    return `/signs/sibi/${label}.svg`
+  }
+  if (label === '0') return '/signs/sibi/O.svg'
+  if (label === '2') return '/signs/sibi/V.svg'
+  return null
+}
+
 export function SignVisual({ system, label, className = '' }: SignVisualProps) {
   const spec = getSignSpec(system, label)
+  const realisticImg = getRealisticHandImage(system, label)
+
+  if (realisticImg) {
+    return (
+      <div
+        className={`relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700/80 dark:bg-slate-900 ${className}`}
+      >
+        <div className="relative flex flex-1 min-h-0 items-center justify-center bg-white p-3 dark:bg-slate-100">
+          <img
+            src={realisticImg}
+            alt={`Contoh gerakan tangan ${system} untuk ${label}`}
+            className="max-h-full max-w-full object-contain select-none"
+            loading="lazy"
+          />
+          {spec.motion && (
+            <span className="absolute right-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+              Gerak {spec.motion}
+            </span>
+          )}
+        </div>
+        <div className="border-t border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center text-xs font-medium leading-snug text-slate-700 dark:border-slate-700/70 dark:bg-slate-950/90 dark:text-slate-200">
+          {spec.cue}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div

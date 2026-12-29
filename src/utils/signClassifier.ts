@@ -125,9 +125,9 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
   const dThumbMiddlePip = dist2D(lm[4], lm[10]) / scale
   const dThumbPinkyPip = dist2D(lm[4], lm[18]) / scale
 
-  const isHorizontal = Math.abs(dir.dx) > Math.abs(dir.dy) * 1.05
+  const isHorizontal = Math.abs(dir.dx) > Math.abs(dir.dy) * 1.02
   const isTiltedForJ = Math.abs(dir.dx) > Math.abs(dir.dy) * 0.65 || dir.dy > 0.15
-  const isPointingDown = dir.dy > 0.35
+  const isPointingDown = dir.dy > 0.25
 
   // ─── NUMBERS (SIBI 0-9) ───────────────────────────────────────────
   if (category === 'NUMBERS') {
@@ -227,16 +227,18 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
 
   // K, R, U, V
   if (f.index && f.middle && !f.ring && !f.pinky) {
-    if ((f.thumb || dThumbMiddlePip < 0.48) && dIndexMiddle > 0.28) {
-      return { label: 'K', confidence: 0.86, source: 'rule' }
+    // K: thumb resting up between/against middle finger while index & middle are spread
+    const thumbHighBetween = lm[4].y < lm[9].y + 0.08 * scale && dThumbMiddlePip < 0.54
+    if ((f.thumb || thumbHighBetween) && dIndexMiddle > 0.26) {
+      return { label: 'K', confidence: 0.88, source: 'rule' }
     }
     const mcpDx = lm[5].x - lm[9].x
     const tipDx = lm[8].x - lm[12].x
-    if (mcpDx * tipDx < 0 || dIndexMiddle < 0.19) {
-      return { label: 'R', confidence: 0.85, source: 'rule' }
+    if (mcpDx * tipDx < 0 || dIndexMiddle < 0.18) {
+      return { label: 'R', confidence: 0.86, source: 'rule' }
     }
-    if (dIndexMiddle < 0.35) {
-      return { label: 'U', confidence: 0.9, source: 'rule' }
+    if (dIndexMiddle < 0.34) {
+      return { label: 'U', confidence: 0.91, source: 'rule' }
     }
     return { label: 'V', confidence: 0.93, source: 'rule' }
   }
@@ -244,13 +246,13 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
   // D / Z / 1
   if (!f.thumb && f.index && !f.middle && !f.ring && !f.pinky) {
     const indexTilt = Math.abs(lm[8].x - lm[5].x) / scale
-    if (indexTilt > 0.48 && category === 'LETTERS') {
+    if (indexTilt > 0.68 && category === 'LETTERS') {
       return { label: 'Z', confidence: 0.82, source: 'rule' }
     }
-    if (dThumbMiddle < 0.56) {
-      return { label: 'D', confidence: 0.91, source: 'rule' }
+    if (dThumbMiddle < 0.6) {
+      return { label: 'D', confidence: 0.92, source: 'rule' }
     }
-    return { label: category === 'ALL' ? '1' : 'D', confidence: 0.88, source: 'rule' }
+    return { label: category === 'ALL' ? '1' : 'D', confidence: 0.89, source: 'rule' }
   }
 
   // T (thumb tucked under curved index) vs X (empty hooked index finger)
