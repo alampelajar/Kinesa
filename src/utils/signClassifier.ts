@@ -253,12 +253,24 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     return { label: category === 'ALL' ? '1' : 'D', confidence: 0.88, source: 'rule' }
   }
 
-  // X: index hooked
+  // T (thumb tucked under curved index) vs X (empty hooked index finger)
   if (!f.index && f.indexCurved && !f.middle && !f.ring && !f.pinky) {
     const idxPip = jointAngle(lm[5], lm[6], lm[7])
-    const idxTipHigher = lm[7].y < lm[11].y - 0.08 * scale
+    const idxTipHigher = lm[7].y < lm[11].y - 0.06 * scale
+    const dThumbIndexDip = dist2D(lm[4], lm[7]) / scale
+
+    // T: thumb tip sits directly inside/under the curved index arch
+    const thumbInsideIndexArch =
+      (dThumbIndexDip < 0.44 || dThumbIndex < 0.46 || dThumbIndexPip < 0.44) &&
+      lm[4].y < lm[10].y + 0.08 * scale
+
+    if (thumbInsideIndexArch) {
+      return { label: 'T', confidence: 0.9, source: 'rule' }
+    }
+
+    // X: index finger hooked in the air with thumb folded away below
     if (idxTipHigher && idxPip > 55 && idxPip < 145) {
-      return { label: 'X', confidence: 0.85, source: 'rule' }
+      return { label: 'X', confidence: 0.86, source: 'rule' }
     }
   }
 

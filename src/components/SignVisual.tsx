@@ -289,7 +289,7 @@ function renderThumb(pose: ThumbPose, p: Palette) {
 function renderTuckedThumbTip(pose: ThumbPose, p: Palette) {
   const tipPos =
     pose === 'tuckT'
-      ? { x: 85, y: 108 }
+      ? { x: 75, y: 92 }
       : pose === 'tuckN'
         ? { x: 105, y: 110 }
         : pose === 'tuckM'
@@ -299,22 +299,22 @@ function renderTuckedThumbTip(pose: ThumbPose, p: Palette) {
 
   return (
     <g>
-      {/* Thumb tip visibly peeking out between the curled fingers */}
+      {/* Thumb tip visibly peeking out */}
       <ellipse
         cx={tipPos.x}
         cy={tipPos.y}
-        rx={7.2}
-        ry={10.5}
+        rx={7.8}
+        ry={11}
         fill={p.activeFill}
         stroke={p.activeStroke}
         strokeWidth={2.5}
       />
       {/* Small fingernail on peeking thumb tip */}
       <rect
-        x={tipPos.x - 3.2}
-        y={tipPos.y - 7.5}
-        width={6.4}
-        height={5.8}
+        x={tipPos.x - 3.4}
+        y={tipPos.y - 7.8}
+        width={6.8}
+        height={6}
         rx={2.8}
         fill={p.nail}
         opacity={0.95}
@@ -416,7 +416,7 @@ function getSignSpec(system: SignSystem, label: string): SignVisualSpec {
       Q: { hands: [{ thumb: 'side', index: 'up', middle: 'curled', ring: 'curled', pinky: 'curled', rotate: 165 }], cue: 'Telunjuk & ibu jari menunjuk bawah' },
       R: { hands: [{ thumb: 'across', index: 'crossed', middle: 'crossed', ring: 'curled', pinky: 'curled' }], cue: 'Silangkan jari tengah & telunjuk' },
       S: { hands: [{ thumb: 'across', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'curled' }], cue: 'Kepal rapat, ibu jari melintang DI DEPAN jari-jari' },
-      T: { hands: [{ thumb: 'tuckT', index: 'curled', middle: 'curled', ring: 'curled', pinky: 'curled' }], cue: 'Ujung ibu jari menyembul di antara telunjuk & jari tengah' },
+      T: { hands: [{ thumb: 'tuckT', index: 'hook', middle: 'curled', ring: 'curled', pinky: 'curled' }], cue: 'Ibu jari diselip di bawah lengkungan jari telunjuk' },
       U: { hands: [{ thumb: 'across', index: 'up', middle: 'up', ring: 'curled', pinky: 'curled' }], cue: 'Telunjuk & tengah tegak rapat' },
       V: { hands: [{ thumb: 'across', index: 'spread', middle: 'spread', ring: 'curled', pinky: 'curled' }], cue: 'Telunjuk & tengah terbuka (V)' },
       W: { hands: [{ thumb: 'across', index: 'spread', middle: 'spread', ring: 'spread', pinky: 'curled' }], cue: '3 jari (telunjuk-manis) terbuka' },

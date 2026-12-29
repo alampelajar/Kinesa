@@ -42,7 +42,7 @@ export const SIBI_SIGNS: SignGuide[] = [
   { label: 'Q', category: 'LETTERS', handsRequired: 1, instruction: 'Telunjuk dan ibu jari mengarah ke bawah, jari lain mengepal.' },
   { label: 'R', category: 'LETTERS', handsRequired: 1, instruction: 'Silangkan jari tengah di belakang jari telunjuk, jari lain mengepal.' },
   { label: 'S', category: 'LETTERS', handsRequired: 1, instruction: 'Kepalkan tangan rapat, ibu jari melintang di depan jari-jari.' },
-  { label: 'T', category: 'LETTERS', handsRequired: 1, instruction: 'Kepalkan tangan dengan ibu jari diselipkan di antara telunjuk dan jari tengah.' },
+  { label: 'T', category: 'LETTERS', handsRequired: 1, instruction: 'Selipkan ibu jari di bawah jari telunjuk, lengkungkan jari telunjuk memeluk di atas ujung ibu jari, 3 jari lainnya mengepal.' },
   { label: 'U', category: 'LETTERS', handsRequired: 1, instruction: 'Telunjuk dan jari tengah tegak rapat (menempel), jari lain mengepal.' },
   { label: 'V', category: 'LETTERS', handsRequired: 1, instruction: 'Telunjuk dan jari tengah tegak terbuka membentuk huruf V.' },
   { label: 'W', category: 'LETTERS', handsRequired: 1, instruction: 'Telunjuk, jari tengah, dan jari manis tegak terbuka membentuk W.' },
