@@ -51,22 +51,22 @@ interface Palette {
 
 const PALETTES: Record<'left' | 'right', Palette> = {
   left: {
-    palm: '#e0f2fe',
-    palmBorder: '#0284c7',
-    activeFill: '#38bdf8',
-    activeStroke: '#0369a1',
-    curledFill: '#bae6fd',
-    curledStroke: '#0284c7',
-    nail: '#f0f9ff',
+    palm: '#ccfbf1',
+    palmBorder: '#0d9488',
+    activeFill: '#2dd4bf',
+    activeStroke: '#0f766e',
+    curledFill: '#99f6e4',
+    curledStroke: '#0d9488',
+    nail: '#f0fdfa',
   },
   right: {
-    palm: '#fce7f3',
-    palmBorder: '#db2777',
-    activeFill: '#f472b6',
-    activeStroke: '#9d174d',
-    curledFill: '#fbcfe8',
-    curledStroke: '#be185d',
-    nail: '#fdf2f8',
+    palm: '#ffe4e6',
+    palmBorder: '#e11d48',
+    activeFill: '#fb7185',
+    activeStroke: '#be123c',
+    curledFill: '#fecdd3',
+    curledStroke: '#e11d48',
+    nail: '#fff1f2',
   },
 }
 
@@ -569,7 +569,7 @@ export function SignVisual({ system, label, className = '' }: SignVisualProps) {
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-gradient-to-b from-slate-800/90 to-slate-900 ${className}`}
+      className={`relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-slate-100/80 dark:border-slate-700/80 dark:from-slate-800/80 dark:to-slate-900 ${className}`}
     >
       <div className="relative flex-1 min-h-0">
         <svg
@@ -656,13 +656,13 @@ export function SignVisual({ system, label, className = '' }: SignVisualProps) {
         </svg>
 
         {spec.hands.length === 2 && (
-          <div className="absolute right-1.5 top-1.5 flex items-center gap-2 rounded-md bg-slate-950/75 px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm">
-            <span className="flex items-center gap-1 text-sky-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+          <div className="absolute right-2 top-2 flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white/90 px-2 py-0.5 text-[10px] font-bold shadow-xs backdrop-blur-sm dark:border-slate-700 dark:bg-slate-950/80">
+            <span className="flex items-center gap-1 text-teal-700 dark:text-teal-300">
+              <span className="h-2 w-2 rounded-full bg-teal-500" />
               T1
             </span>
-            <span className="flex items-center gap-1 text-pink-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-pink-400" />
+            <span className="flex items-center gap-1 text-rose-600 dark:text-rose-300">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
               T2
             </span>
           </div>
@@ -670,7 +670,7 @@ export function SignVisual({ system, label, className = '' }: SignVisualProps) {
       </div>
 
       {/* Bottom concise visual cue */}
-      <div className="border-t border-slate-700/70 bg-slate-950/80 px-2 py-1 text-center text-[10px] font-medium leading-tight text-slate-200">
+      <div className="border-t border-slate-200 bg-white/90 px-2.5 py-1.5 text-center text-xs font-medium leading-snug text-slate-700 dark:border-slate-700/70 dark:bg-slate-950/80 dark:text-slate-200">
         {spec.cue}
       </div>
     </div>

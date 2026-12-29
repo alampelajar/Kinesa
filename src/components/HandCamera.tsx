@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
-import { Camera, CameraOff, CheckCircle2, Loader2, RefreshCw } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SignCategory, SignSystem } from '../data/signs'
 import type { CustomSample } from '../utils/customTrainer'
@@ -30,6 +30,7 @@ interface HandCameraProps {
   customSamples: CustomSample[]
   autoAppend: boolean
   targetLabel: string | null
+  showFingerStatus?: boolean
   latestHandsRef: React.MutableRefObject<Landmark[][]>
   onStableCommit: (label: string) => void
   onTargetMatched: (label: string) => void
@@ -41,6 +42,7 @@ export function HandCamera({
   customSamples,
   autoAppend,
   targetLabel,
+  showFingerStatus = false,
   latestHandsRef,
   onStableCommit,
   onTargetMatched,
@@ -50,9 +52,8 @@ export function HandCamera({
   const landmarkerRef = useRef<HandLandmarker | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
-  const smootherRef = useRef(new PredictionSmoother(8))
+  const smootherRef = useRef(new PredictionSmoother(6))
 
-  // Keep latest props in refs so RAF loop always reads fresh state without restarting camera
   const configRef = useRef({ system, category, customSamples, autoAppend, targetLabel })
   configRef.current = { system, category, customSamples, autoAppend, targetLabel }
 
@@ -74,7 +75,6 @@ export function HandCamera({
   const [holdProgress, setHoldProgress] = useState(0)
   const [matchedFlash, setMatchedFlash] = useState(false)
 
-  // Reset smoother when switching system or category
   useEffect(() => {
     smootherRef.current.reset()
     resetMotionTracker()
@@ -99,7 +99,6 @@ export function HandCamera({
           minTrackingConfidence: 0.5,
         })
       } catch {
-        // Fallback to CPU if WebGL/GPU delegate is unavailable
         landmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
           runningMode: 'VIDEO',
@@ -135,6 +134,7 @@ export function HandCamera({
     }
     latestHandsRef.current = []
     smootherRef.current.reset()
+    resetMotionTracker()
     setCameraActive(false)
     setHandsCount(0)
     setFingerStates(null)
@@ -147,7 +147,7 @@ export function HandCamera({
     try {
       const landmarker = await initLandmarker()
       if (!navigator.mediaDevices?.getUserMedia) {
-        setErrorMsg('Browser ini tidak mendukung akses webcam (getUserMedia).')
+        setErrorMsg('Browser ini tidak mendukung akses webcam. Kamu tetap bisa memakai mode Kamus & Bantu Bicara.')
         return
       }
 
@@ -181,7 +181,6 @@ export function HandCamera({
         const ctx = canvas.getContext('2d')
         if (!ctx) return
 
-        // Mirror draw video
         ctx.save()
         ctx.scale(-1, 1)
         ctx.drawImage(vid, -canvas.width, 0, canvas.width, canvas.height)
@@ -191,17 +190,17 @@ export function HandCamera({
           lastVideoTime = vid.currentTime
           const result = landmarker.detectForVideo(vid, performance.now())
           const detectedHands: Landmark[][] = (result.landmarks ?? []).map((hand) =>
-            hand.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })), // mirrored x to match canvas
+            hand.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })),
           )
 
           latestHandsRef.current = detectedHands
           setHandsCount(detectedHands.length)
           setFingerStates(detectedHands.length > 0 ? getFingerStates(detectedHands[0]) : null)
 
-          // Draw hand skeletons
+          // Calm semantic skeleton colors: Teal (Hand 1) & Coral (Hand 2)
           const colors = [
-            { line: '#22d3ee', dot: '#a5f3fc' }, // Hand 1: cyan
-            { line: '#f472b6', dot: '#fbcfe8' }, // Hand 2: pink
+            { line: '#14b8a6', dot: '#ccfbf1' },
+            { line: '#f43f5e', dot: '#ffe4e6' },
           ]
 
           detectedHands.forEach((hand, handIdx) => {
@@ -224,7 +223,6 @@ export function HandCamera({
             }
           })
 
-          // Classify
           const cfg = configRef.current
           const rawPred = classifyHands(detectedHands, cfg.system, cfg.category, cfg.customSamples)
           const smoothPred = smootherRef.current.push(rawPred)
@@ -236,17 +234,15 @@ export function HandCamera({
           if (smoothPred) {
             if (hold.label === smoothPred.label) {
               const elapsed = now - hold.since
-              const holdDuration = 1100 // 1.1 seconds to commit
+              const holdDuration = 1100
 
-              // Target practice match
-              if (cfg.targetLabel && smoothPred.label === cfg.targetLabel && elapsed >= 500 && !hold.committed) {
+              if (cfg.targetLabel && smoothPred.label === cfg.targetLabel && elapsed >= 480 && !hold.committed) {
                 hold.committed = true
                 setMatchedFlash(true)
                 setTimeout(() => setMatchedFlash(false), 1200)
                 callbacksRef.current.onTargetMatched(smoothPred.label)
               }
 
-              // Auto-append word builder
               if (cfg.autoAppend) {
                 const progress = Math.min(1, elapsed / holdDuration)
                 setHoldProgress(progress)
@@ -275,7 +271,7 @@ export function HandCamera({
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         setErrorMsg('Izin kamera ditolak. Aktifkan izin kamera di browser untuk mencoba deteksi gestur.')
       } else if (err instanceof DOMException && err.name === 'NotFoundError') {
-        setErrorMsg('Webcam tidak ditemukan di perangkat ini. Kamu tetap bisa membuka panduan SIBI & BISINDO di samping.')
+        setErrorMsg('Webcam tidak ditemukan. Kamu tetap bisa membuka panduan Kamus & mode Bantu Bicara.')
       } else if (!errorMsg) {
         setErrorMsg('Tidak dapat membuka kamera. Pastikan kamera tidak sedang dipakai aplikasi lain.')
       }
@@ -292,23 +288,23 @@ export function HandCamera({
   }, [stopCamera])
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-xl">
-      {/* Top status bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-3">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      {/* Top Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
           <span
             className={`inline-block h-2.5 w-2.5 rounded-full ${
-              cameraActive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
+              cameraActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'
             }`}
           />
-          <span className="text-sm font-medium text-slate-200">
+          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
             {cameraActive
-              ? `Kamera Aktif · ${handsCount} Tangan Terdeteksi`
+              ? `Kamera Aktif · ${handsCount} Tangan`
               : modelStatus === 'loading'
-                ? 'Memuat Model MediaPipe...'
-                : 'Kamera Siap Dinyalakan'}
+                ? 'Menyiapkan AI Deteksi...'
+                : 'Kamera Siap'}
           </span>
-          <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-semibold text-cyan-300">
+          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
             {system}
           </span>
         </div>
@@ -317,10 +313,10 @@ export function HandCamera({
           type="button"
           onClick={cameraActive ? stopCamera : startCamera}
           disabled={modelStatus === 'loading'}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
             cameraActive
-              ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 border border-rose-500/30'
-              : 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
+              ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+              : 'bg-teal-600 text-white hover:bg-teal-700 shadow-sm'
           }`}
         >
           {modelStatus === 'loading' ? (
@@ -331,7 +327,7 @@ export function HandCamera({
           ) : cameraActive ? (
             <>
               <CameraOff className="h-4 w-4" />
-              Matikan Kamera
+              Matikan
             </>
           ) : (
             <>
@@ -342,8 +338,8 @@ export function HandCamera({
         </button>
       </div>
 
-      {/* Video & Canvas Viewport */}
-      <div className="relative aspect-video w-full bg-slate-950">
+      {/* Clean Video Viewport (no cluttered HUD covering hands) */}
+      <div className="relative aspect-video w-full bg-slate-100 dark:bg-slate-950">
         <video ref={videoRef} playsInline muted className="hidden" />
         <canvas
           ref={canvasRef}
@@ -352,19 +348,19 @@ export function HandCamera({
 
         {!cameraActive && (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/10 text-cyan-400 ring-1 ring-cyan-500/30">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
               <Camera className="h-8 w-8" />
             </div>
             <div className="max-w-md space-y-1.5">
-              <h3 className="text-lg font-semibold text-white">
-                Deteksi Isyarat {system} Real-Time di Browser
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Praktik Isyarat {system} Langsung di Browser
               </h3>
-              <p className="text-sm text-slate-400">
-                100% diproses lokal di perangkatmu menggunakan MediaPipe Hand Landmarker (21 titik sendi). Video tidak pernah dikirim ke server mana pun.
+              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                Arahkan tangan ke kamera untuk melihat deteksi real-time. Semua proses berjalan lokal di perangkatmu.
               </p>
             </div>
             {errorMsg && (
-              <div className="max-w-md rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+              <div className="max-w-md rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                 {errorMsg}
               </div>
             )}
@@ -372,7 +368,7 @@ export function HandCamera({
               type="button"
               onClick={startCamera}
               disabled={modelStatus === 'loading'}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 hover:bg-cyan-400 transition cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-700 transition cursor-pointer disabled:opacity-50"
             >
               {modelStatus === 'loading' ? (
                 <>
@@ -387,73 +383,90 @@ export function HandCamera({
               ) : (
                 <>
                   <Camera className="h-4 w-4" />
-                  Mulai Deteksi Kamera
+                  Mulai Kamera
                 </>
               )}
             </button>
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+              Privasi aman · Video tidak dikirim ke server
+            </div>
           </div>
         )}
 
-        {/* Live Detection HUD Overlay */}
-        {cameraActive && (
-          <>
-            <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 backdrop-blur-md">
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-cyan-500/15 text-3xl font-extrabold text-cyan-300 ring-1 ring-cyan-400/30">
-                  {prediction ? prediction.label : '—'}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                      Terdeteksi ({system})
-                    </span>
-                    {prediction?.source === 'custom' && (
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                        Kalibrasi
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-sm font-semibold text-white">
-                    {prediction
-                      ? `Akurasi ${Math.round(prediction.confidence * 100)}%`
-                      : handsCount === 0
-                        ? 'Arahkan tangan ke kamera'
-                        : 'Sesuaikan posisi jari...'}
-                  </div>
-                  {autoAppend && holdProgress > 0 && (
-                    <div className="mt-1.5 h-1.5 w-32 overflow-hidden rounded-full bg-slate-800">
-                      <div
-                        className="h-full bg-emerald-400 transition-all duration-75"
-                        style={{ width: `${Math.round(holdProgress * 100)}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {targetLabel && (
-                <div className="rounded-xl border border-slate-700/80 bg-slate-950/80 px-3.5 py-2.5 text-right backdrop-blur-md">
-                  <div className="text-[11px] uppercase tracking-wider text-slate-400">Target Latihan</div>
-                  <div className="text-2xl font-bold text-amber-300">{targetLabel}</div>
-                </div>
-              )}
+        {/* Soft Visual Match Toast (Deaf-friendly visual feedback without harsh flash) */}
+        {cameraActive && matchedFlash && (
+          <div className="pointer-events-none absolute inset-x-4 top-4 flex justify-center">
+            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-lg">
+              <CheckCircle2 className="h-4 w-4" />
+              Tepat! Gestur {targetLabel} berhasil
             </div>
-
-            {matchedFlash && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-emerald-500/15 backdrop-blur-[1px]">
-                <div className="flex items-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3 text-lg font-bold text-slate-950 shadow-2xl">
-                  <CheckCircle2 className="h-6 w-6" />
-                  Tepat! Gestur {targetLabel} Berhasil
-                </div>
-              </div>
-            )}
-          </>
+          </div>
         )}
       </div>
-      {/* Live Finger State Bar */}
-      {cameraActive && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/90 px-4 py-2 text-[11px]">
-          <span className="text-slate-400">Status Jari Terbaca (Tangan 1):</span>
+
+      {/* Clean Detection Readout Bar (below camera so hands stay 100% unobstructed) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/70 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-teal-200 bg-teal-50 text-3xl font-extrabold text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+            {cameraActive && prediction ? prediction.label : '—'}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Terdeteksi ({system})
+              </span>
+              {prediction?.source === 'custom' && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                  Kalibrasi
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {!cameraActive
+                ? 'Nyalakan kamera untuk mulai mendeteksi'
+                : prediction
+                  ? `Keyakinan ${Math.round(prediction.confidence * 100)}%`
+                  : handsCount === 0
+                    ? 'Arahkan tangan ke depan kamera'
+                    : 'Sesuaikan posisi jari sesuai panduan...'}
+            </div>
+            {cameraActive && autoAppend && (
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="h-1.5 w-36 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-75"
+                    style={{ width: `${Math.round(holdProgress * 100)}%` }}
+                  />
+                </div>
+                {holdProgress > 0 && (
+                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    Tahan...
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {targetLabel && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-right dark:border-amber-500/30 dark:bg-amber-500/10">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+              Target Latihan
+            </div>
+            <div className="text-xl font-extrabold text-amber-900 dark:text-amber-200">
+              {targetLabel}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Optional Collapsible Finger Status (for calibration / technical check) */}
+      {cameraActive && showFingerStatus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+          <span className="font-medium text-slate-500 dark:text-slate-400">
+            Status Jari Terbaca (Tangan 1):
+          </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -468,10 +481,10 @@ export function HandCamera({
               return (
                 <span
                   key={key}
-                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  className={`rounded-lg px-2.5 py-0.5 font-semibold transition ${
                     active
-                      ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-500/40'
-                      : 'bg-slate-800/80 text-slate-500'
+                      ? 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300'
+                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
                   }`}
                 >
                   {label}
