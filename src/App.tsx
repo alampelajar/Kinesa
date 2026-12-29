@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { HandCamera } from './components/HandCamera'
+import { SignVisual } from './components/SignVisual'
 import {
   getSignList,
   type SignCategory,
@@ -39,6 +40,7 @@ export default function App() {
 
   const [customSamples, setCustomSamples] = useState<CustomSample[]>(() => loadCustomSamples())
   const [calibrateNotice, setCalibrateNotice] = useState<string | null>(null)
+  const [isRecordingBurst, setIsRecordingBurst] = useState(false)
   const latestHandsRef = useRef<Landmark[][]>([])
 
   const signs = useMemo(() => getSignList(system, category), [system, category])
@@ -93,21 +95,39 @@ export default function App() {
   }
 
   const handleRecordSample = () => {
-    if (!selectedSign) return
-    const hands = latestHandsRef.current
-    if (hands.length === 0) {
+    if (!selectedSign || isRecordingBurst) return
+    if (latestHandsRef.current.length === 0) {
       setCalibrateNotice('Nyalakan kamera dan arahkan tangan terlebih dahulu sebelum merekam kalibrasi.')
       return
     }
-    const sample = createSampleFromHands(system, selectedSign.label, hands)
-    if (!sample) return
 
-    const updated = [...customSamples, sample]
-    setCustomSamples(updated)
-    saveCustomSamples(updated)
-    setCalibrateNotice(
-      `Sampel "${selectedSign.label}" (${system}, ${sample.handsCount} tangan) berhasil direkam! Rekam 2–3 kali dari sudut sedikit berbeda agar makin akurat.`,
-    )
+    setIsRecordingBurst(true)
+    const collected: CustomSample[] = []
+    let ticks = 0
+
+    const interval = window.setInterval(() => {
+      ticks += 1
+      const hands = latestHandsRef.current
+      if (hands.length > 0) {
+        const sample = createSampleFromHands(system, selectedSign.label, hands)
+        if (sample) collected.push(sample)
+      }
+
+      if (ticks >= 5) {
+        window.clearInterval(interval)
+        setIsRecordingBurst(false)
+        if (collected.length > 0) {
+          setCustomSamples((prev) => {
+            const updated = [...prev, ...collected]
+            saveCustomSamples(updated)
+            return updated
+          })
+          setCalibrateNotice(
+            `${collected.length} sampel "${selectedSign.label}" (${system}, ${collected[0].handsCount} tangan) berhasil direkam! Coba arahkan tanganmu sekarang.`,
+          )
+        }
+      }
+    }, 110)
   }
 
   const handleClearLabelSamples = (label: string) => {
@@ -320,34 +340,37 @@ export default function App() {
 
             {activeTab === 'practice' && selectedSign && (
               <div className="mt-4 space-y-4">
-                {/* Selected Target Card */}
+                {/* Selected Target Card with Visual Example */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-3xl font-extrabold text-amber-300 ring-1 ring-amber-400/30">
-                        {selectedSign.label}
+                  <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
+                    <SignVisual
+                      system={system}
+                      label={selectedSign.label}
+                      className="h-36 w-full shrink-0 sm:h-32 sm:w-36"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-lg font-extrabold text-amber-300">
+                          {selectedSign.label}
+                        </span>
+                        <span className="text-sm font-bold text-white">
+                          ({selectedSign.category === 'NUMBERS' ? 'Angka' : 'Huruf'})
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                          {system}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                          {selectedSign.handsRequired} Tangan
+                        </span>
+                        {selectedSign.isDynamic && (
+                          <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-purple-300">
+                            Gerak
+                          </span>
+                        )}
                       </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-bold text-white">
-                            {selectedSign.category === 'NUMBERS' ? 'Angka' : 'Huruf'} {selectedSign.label}
-                          </span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
-                            {system}
-                          </span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
-                            {selectedSign.handsRequired} Tangan
-                          </span>
-                          {selectedSign.isDynamic && (
-                            <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-purple-300">
-                              Gerak
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                          {selectedSign.instruction}
-                        </p>
-                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                        {selectedSign.instruction}
+                      </p>
                     </div>
                   </div>
 
@@ -360,10 +383,11 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleRecordSample}
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/30 transition cursor-pointer"
+                        disabled={isRecordingBurst}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/30 transition cursor-pointer disabled:opacity-50"
                       >
                         <Sparkles className="h-3 w-3" />
-                        Rekam Pose Ini
+                        {isRecordingBurst ? 'Merekam 5x...' : 'Kalibrasi Pose Ini (5x)'}
                       </button>
                       {samplesForSelected > 0 && (
                         <button

@@ -11,7 +11,8 @@ export interface FingerStates {
   ring: boolean
   pinky: boolean
   thumbHalf: boolean
-  indexHalf: boolean
+  indexCurved: boolean
+  fingersCurved: boolean
   extendedCount: number
 }
 
@@ -25,7 +26,7 @@ export function dist3D(a: Landmark, b: Landmark): number {
 
 /**
  * Hand scale = distance from wrist (0) to middle finger MCP (9).
- * Used to normalize all distance thresholds so detection works at any distance from camera.
+ * Normalizes all thresholds regardless of hand distance from webcam.
  */
 export function getHandScale(lm: Landmark[]): number {
   return Math.max(dist2D(lm[0], lm[9]), 0.001)
@@ -33,7 +34,6 @@ export function getHandScale(lm: Landmark[]): number {
 
 /**
  * Angle at joint B formed by A-B-C in degrees (0..180).
- * ~180 means straight finger, <110 means curled.
  */
 export function jointAngle(a: Landmark, b: Landmark, c: Landmark): number {
   const bax = a.x - b.x
@@ -51,22 +51,36 @@ export function getFingerStates(lm: Landmark[]): FingerStates {
   const scale = getHandScale(lm)
   const wrist = lm[0]
 
-  // Thumb: extended if tip (4) is far from pinky MCP (17) and index MCP (5), and relatively straight
+  // Thumb: compare tip (4) vs IP (3) distance from pinky MCP (17) & index MCP (5)
   const thumbAngle = jointAngle(lm[2], lm[3], lm[4])
-  const thumbToPinkyMcp = dist2D(lm[4], lm[17]) / scale
+  const thumbTipToPinky = dist2D(lm[4], lm[17]) / scale
+  const thumbIpToPinky = dist2D(lm[3], lm[17]) / scale
   const thumbToIndexMcp = dist2D(lm[4], lm[5]) / scale
-  const thumb = thumbAngle > 142 && thumbToPinkyMcp > 0.95 && thumbToIndexMcp > 0.52
-  const thumbHalf = !thumb && thumbToIndexMcp > 0.35
 
-  // Other 4 fingers: compare tip-to-wrist vs pip-to-wrist AND PIP joint angle
+  const thumb =
+    thumbAngle > 130 &&
+    thumbTipToPinky > thumbIpToPinky * 1.04 &&
+    thumbTipToPinky > 0.85 &&
+    thumbToIndexMcp > 0.42
+
+  const thumbHalf = !thumb && thumbToIndexMcp > 0.3
+
+  // Other 4 fingers: tolerant to webcam foreshortening
   const checkFinger = (mcp: number, pip: number, dip: number, tip: number) => {
     const pipAngle = jointAngle(lm[mcp], lm[pip], lm[dip])
     const dipAngle = jointAngle(lm[pip], lm[dip], lm[tip])
     const tipDist = dist2D(lm[tip], wrist)
     const pipDist = dist2D(lm[pip], wrist)
-    const isExtended = tipDist > pipDist * 1.12 && pipAngle > 148 && dipAngle > 145
-    const isHalf = !isExtended && pipAngle > 95 && pipAngle <= 152 && tipDist > pipDist * 0.92
-    return { isExtended, isHalf }
+    const mcpDist = dist2D(lm[mcp], wrist)
+
+    const isExtended =
+      (tipDist > pipDist * 1.05 && pipAngle > 132 && dipAngle > 125) ||
+      (tipDist > mcpDist * 1.48 && pipAngle > 122)
+
+    const isCurved =
+      !isExtended && pipAngle > 72 && pipAngle <= 145 && tipDist > mcpDist * 0.9
+
+    return { isExtended, isCurved }
   }
 
   const idx = checkFinger(5, 6, 7, 8)
@@ -81,6 +95,13 @@ export function getFingerStates(lm: Landmark[]): FingerStates {
     (rng.isExtended ? 1 : 0) +
     (pnk.isExtended ? 1 : 0)
 
+  const fingersCurved =
+    !idx.isExtended &&
+    !mid.isExtended &&
+    !rng.isExtended &&
+    !pnk.isExtended &&
+    (idx.isCurved || mid.isCurved)
+
   return {
     thumb,
     index: idx.isExtended,
@@ -88,14 +109,14 @@ export function getFingerStates(lm: Landmark[]): FingerStates {
     ring: rng.isExtended,
     pinky: pnk.isExtended,
     thumbHalf,
-    indexHalf: idx.isHalf,
+    indexCurved: idx.isCurved,
+    fingersCurved,
     extendedCount,
   }
 }
 
 /**
- * Returns palm orientation vector from wrist(0) to middle MCP(9).
- * dx, dy normalized. Note: in image coords, y increases downwards.
+ * Palm orientation vector from wrist(0) to middle MCP(9).
  */
 export function getHandDirection(lm: Landmark[]): { dx: number; dy: number } {
   const dx = lm[9].x - lm[0].x
@@ -105,8 +126,7 @@ export function getHandDirection(lm: Landmark[]): { dx: number; dy: number } {
 }
 
 /**
- * Normalized feature vector for KNN calibration.
- * Supports 1 hand (63 floats) or 2 hands (126 floats + 2 relative offset floats).
+ * Normalized feature vector for KNN calibration (1 or 2 hands).
  */
 export function extractFeatureVector(hands: Landmark[][]): number[] {
   const normalizeSingle = (lm: Landmark[]): number[] => {
@@ -125,7 +145,6 @@ export function extractFeatureVector(hands: Landmark[][]): number[] {
     return normalizeSingle(hands[0])
   }
 
-  // Sort 2 hands left-to-right by wrist x for consistency
   const sorted = [...hands].sort((a, b) => a[0].x - b[0].x)
   const scale = (getHandScale(sorted[0]) + getHandScale(sorted[1])) / 2
   const relX = (sorted[1][0].x - sorted[0][0].x) / scale

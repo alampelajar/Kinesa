@@ -3,7 +3,7 @@ import { Camera, CameraOff, CheckCircle2, Loader2, RefreshCw } from 'lucide-reac
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SignCategory, SignSystem } from '../data/signs'
 import type { CustomSample } from '../utils/customTrainer'
-import type { Landmark } from '../utils/handGeometry'
+import { getFingerStates, type FingerStates, type Landmark } from '../utils/handGeometry'
 import { classifyHands, PredictionSmoother, type PredictionResult } from '../utils/signClassifier'
 
 const HAND_CONNECTIONS: [number, number][] = [
@@ -65,6 +65,7 @@ export function HandCamera({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [prediction, setPrediction] = useState<PredictionResult | null>(null)
   const [handsCount, setHandsCount] = useState(0)
+  const [fingerStates, setFingerStates] = useState<FingerStates | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
   const [matchedFlash, setMatchedFlash] = useState(false)
 
@@ -130,6 +131,7 @@ export function HandCamera({
     smootherRef.current.reset()
     setCameraActive(false)
     setHandsCount(0)
+    setFingerStates(null)
     setPrediction(null)
     setHoldProgress(0)
   }, [latestHandsRef])
@@ -188,6 +190,7 @@ export function HandCamera({
 
           latestHandsRef.current = detectedHands
           setHandsCount(detectedHands.length)
+          setFingerStates(detectedHands.length > 0 ? getFingerStates(detectedHands[0]) : null)
 
           // Draw hand skeletons
           const colors = [
@@ -441,6 +444,37 @@ export function HandCamera({
           </>
         )}
       </div>
+      {/* Live Finger State Bar */}
+      {cameraActive && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/90 px-4 py-2 text-[11px]">
+          <span className="text-slate-400">Status Jari Terbaca (Tangan 1):</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: 'thumb', label: 'Ibu Jari' },
+                { key: 'index', label: 'Telunjuk' },
+                { key: 'middle', label: 'Tengah' },
+                { key: 'ring', label: 'Manis' },
+                { key: 'pinky', label: 'Kelingking' },
+              ] as const
+            ).map(({ key, label }) => {
+              const active = fingerStates?.[key] ?? false
+              return (
+                <span
+                  key={key}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    active
+                      ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-500/40'
+                      : 'bg-slate-800/80 text-slate-500'
+                  }`}
+                >
+                  {label}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
