@@ -123,7 +123,6 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
   const dIndexMiddle = dist2D(lm[8], lm[12]) / scale
   const dThumbIndexPip = dist2D(lm[4], lm[6]) / scale
   const dThumbMiddlePip = dist2D(lm[4], lm[10]) / scale
-  const dThumbRingPip = dist2D(lm[4], lm[14]) / scale
   const dThumbPinkyPip = dist2D(lm[4], lm[18]) / scale
 
   const isHorizontal = Math.abs(dir.dx) > Math.abs(dir.dy) * 1.05
@@ -263,34 +262,84 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     }
   }
 
-  // Closed or curved hand: O, C, A, T, N, M, E, S
+  // Closed or curved hand: O, C, A, E, S, T, N, M
   if (!f.index && !f.middle && !f.ring && !f.pinky) {
     const indexPipAngle = jointAngle(lm[5], lm[6], lm[7])
     const middlePipAngle = jointAngle(lm[9], lm[10], lm[11])
 
-    if (dThumbIndex < 0.4 && dThumbMiddle < 0.52 && indexPipAngle > 75) {
+    // O: fingertips meeting thumb in a clear circle
+    if (dThumbIndex < 0.38 && dThumbMiddle < 0.5 && indexPipAngle > 78 && middlePipAngle > 75) {
       return { label: 'O', confidence: 0.89, source: 'rule' }
     }
-    if (dThumbIndex >= 0.4 && dThumbIndex < 1.15 && indexPipAngle > 80 && middlePipAngle > 80) {
+
+    // C: curved hand with visible C-opening between thumb and index
+    if (
+      dThumbIndex >= 0.38 &&
+      dThumbIndex < 1.15 &&
+      indexPipAngle > 82 &&
+      middlePipAngle > 82
+    ) {
       return { label: 'C', confidence: 0.87, source: 'rule' }
     }
-    const thumbBesideIndex = lm[4].y < lm[6].y + 0.06 * scale && dThumbIndexPip < 0.62
-    if (thumbBesideIndex && (f.thumb || f.thumbHalf)) {
-      return { label: 'A', confidence: 0.88, source: 'rule' }
+
+    // Project thumb tip (4) along the knuckle line from index MCP (5) -> pinky MCP (17)
+    // Works identically for left & right hand!
+    // < 0.08: outside index (A)
+    // 0.08..0.42: between index & middle (T)
+    // 0.42..0.74: between middle & ring (N)
+    // >= 0.74: between ring & pinky (M)
+    const vx = lm[17].x - lm[5].x
+    const vy = lm[17].y - lm[5].y
+    const vLenSq = Math.max(vx * vx + vy * vy, 1e-5)
+    const thumbSlot = ((lm[4].x - lm[5].x) * vx + (lm[4].y - lm[5].y) * vy) / vLenSq
+
+    // A: thumb upright beside the outer side of index finger
+    const thumbBesideIndex = lm[4].y < lm[6].y + 0.08 * scale && dThumbIndexPip < 0.65
+    if (thumbSlot < 0.08 && thumbBesideIndex && (f.thumb || f.thumbHalf)) {
+      return { label: 'A', confidence: 0.89, source: 'rule' }
     }
-    if (dThumbIndexPip < 0.42 && dThumbMiddlePip < 0.42 && lm[4].y <= lm[10].y + 0.08 * scale) {
-      return { label: 'T', confidence: 0.8, source: 'rule' }
+
+    // E: all fingertips curled ABOVE the folded thumb (clear vertical gap)
+    const avgTipsY = (lm[8].y + lm[12].y + lm[16].y) / 3
+    if (lm[4].y > avgTipsY + 0.14 * scale && lm[4].y > lm[6].y + 0.16 * scale) {
+      return { label: 'E', confidence: 0.85, source: 'rule' }
     }
-    if (dThumbPinkyPip < 0.44 && lm[4].y > lm[6].y) {
-      return { label: 'M', confidence: 0.78, source: 'rule' }
+
+    // Check if thumb is clearly IN FRONT of the curled fingers (S) vs tucked BETWEEN/UNDER them (T, N, M)
+    // In MediaPipe hand landmarks, smaller (more negative) z = closer to camera
+    const avgFingerFrontZ = (lm[6].z + lm[10].z + lm[14].z) / 3
+    const thumbInFront = lm[4].z < avgFingerFrontZ - 0.02
+    const thumbAngle = jointAngle(lm[2], lm[3], lm[4])
+    const thumbHorizontalAcross =
+      Math.abs(lm[4].x - lm[2].x) > Math.abs(lm[4].y - lm[2].y) * 1.25 && thumbAngle > 145
+
+    // S: fist with thumb straight across the front of curled fingers
+    if (
+      (thumbInFront || thumbHorizontalAcross) &&
+      thumbSlot >= 0.18 &&
+      thumbSlot <= 0.78 &&
+      lm[4].y > lm[6].y - 0.06 * scale
+    ) {
+      return { label: 'S', confidence: 0.87, source: 'rule' }
     }
-    if (dThumbRingPip < 0.44 && lm[4].y > lm[6].y) {
-      return { label: 'N', confidence: 0.78, source: 'rule' }
+
+    // M: thumb tucked under 3 fingers (slot near ring-pinky gap)
+    if (thumbSlot >= 0.72 || dThumbPinkyPip < 0.36) {
+      return { label: 'M', confidence: 0.84, source: 'rule' }
     }
-    if (lm[4].y > lm[8].y && lm[4].y > lm[12].y) {
-      return { label: 'E', confidence: 0.82, source: 'rule' }
+
+    // N: thumb tucked under 2 fingers (slot near middle-ring gap)
+    if (thumbSlot >= 0.42 && thumbSlot < 0.72) {
+      return { label: 'N', confidence: 0.84, source: 'rule' }
     }
-    return { label: 'S', confidence: 0.84, source: 'rule' }
+
+    // T: thumb tucked between index & middle finger (slot near index-middle gap)
+    if (thumbSlot >= 0.06 && thumbSlot < 0.42) {
+      return { label: 'T', confidence: 0.84, source: 'rule' }
+    }
+
+    // Fallback to S for tight fist
+    return { label: 'S', confidence: 0.8, source: 'rule' }
   }
 
   return null
