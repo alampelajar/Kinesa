@@ -294,9 +294,24 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     const thumbSlot = ((lm[4].x - lm[5].x) * vx + (lm[4].y - lm[5].y) * vy) / vLenSq
 
     // A: thumb upright beside the outer side of index finger
-    const thumbBesideIndex = lm[4].y < lm[6].y + 0.08 * scale && dThumbIndexPip < 0.65
+    const thumbBesideIndex = lm[4].y < lm[6].y + 0.1 * scale && dThumbIndexPip < 0.68
     if (thumbSlot < 0.08 && thumbBesideIndex && (f.thumb || f.thumbHalf)) {
       return { label: 'A', confidence: 0.89, source: 'rule' }
+    }
+
+    // Thumb vector from MCP(2) -> Tip(4) to distinguish upward tucked thumb (T) vs horizontal across thumb (S)
+    const thumbDx = Math.abs(lm[4].x - lm[2].x)
+    const thumbDy = lm[2].y - lm[4].y // positive when thumb points UP
+    const thumbPointingUp = thumbDy > 0 && thumbDy >= thumbDx * 0.6
+
+    // T: check BEFORE S! Thumb tucked between index & middle, pointing upward/peeking between PIP joints
+    if (
+      thumbSlot >= 0.06 &&
+      thumbSlot <= 0.46 &&
+      thumbPointingUp &&
+      lm[4].y <= Math.max(lm[6].y, lm[10].y) + 0.1 * scale
+    ) {
+      return { label: 'T', confidence: 0.87, source: 'rule' }
     }
 
     // E: all fingertips curled ABOVE the folded thumb (clear vertical gap)
@@ -305,20 +320,18 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
       return { label: 'E', confidence: 0.85, source: 'rule' }
     }
 
-    // Check if thumb is clearly IN FRONT of the curled fingers (S) vs tucked BETWEEN/UNDER them (T, N, M)
-    // In MediaPipe hand landmarks, smaller (more negative) z = closer to camera
+    // Check if thumb is clearly horizontal/across IN FRONT of curled fingers (S)
     const avgFingerFrontZ = (lm[6].z + lm[10].z + lm[14].z) / 3
-    const thumbInFront = lm[4].z < avgFingerFrontZ - 0.02
+    const thumbInFront = lm[4].z < avgFingerFrontZ - 0.022
     const thumbAngle = jointAngle(lm[2], lm[3], lm[4])
-    const thumbHorizontalAcross =
-      Math.abs(lm[4].x - lm[2].x) > Math.abs(lm[4].y - lm[2].y) * 1.25 && thumbAngle > 145
+    const thumbHorizontalAcross = thumbDx > Math.abs(thumbDy) * 1.15 && thumbAngle > 140
 
-    // S: fist with thumb straight across the front of curled fingers
+    // S: fist with thumb horizontal across the front of curled fingers
     if (
-      (thumbInFront || thumbHorizontalAcross) &&
-      thumbSlot >= 0.18 &&
-      thumbSlot <= 0.78 &&
-      lm[4].y > lm[6].y - 0.06 * scale
+      (thumbHorizontalAcross || (thumbInFront && !thumbPointingUp)) &&
+      thumbSlot >= 0.28 &&
+      thumbSlot <= 0.82 &&
+      lm[4].y > lm[6].y - 0.05 * scale
     ) {
       return { label: 'S', confidence: 0.87, source: 'rule' }
     }
@@ -329,13 +342,13 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     }
 
     // N: thumb tucked under 2 fingers (slot near middle-ring gap)
-    if (thumbSlot >= 0.42 && thumbSlot < 0.72) {
+    if (thumbSlot >= 0.44 && thumbSlot < 0.72) {
       return { label: 'N', confidence: 0.84, source: 'rule' }
     }
 
-    // T: thumb tucked between index & middle finger (slot near index-middle gap)
-    if (thumbSlot >= 0.06 && thumbSlot < 0.42) {
-      return { label: 'T', confidence: 0.84, source: 'rule' }
+    // Secondary T fallback when thumb tip sits cleanly in index-middle gap
+    if (thumbSlot >= 0.06 && thumbSlot < 0.44) {
+      return { label: 'T', confidence: 0.82, source: 'rule' }
     }
 
     // Fallback to S for tight fist
