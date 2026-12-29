@@ -16,9 +16,102 @@ export interface PredictionResult {
 }
 
 /**
+ * Tracks fingertip trajectory across recent frames to distinguish
+ * dynamic letters (J with pinky motion, Z with index motion) from static I / D.
+ */
+class MotionTracker {
+  private pinkyTrail: { x: number; y: number; t: number }[] = []
+  private indexTrail: { x: number; y: number; t: number }[] = []
+  private latchedLabel: { label: string; until: number } | null = null
+
+  reset() {
+    this.pinkyTrail = []
+    this.indexTrail = []
+    this.latchedLabel = null
+  }
+
+  checkDynamic(lm: Landmark[], category: SignCategory): PredictionResult | null {
+    if (category === 'NUMBERS') return null
+
+    const now = performance.now()
+    if (this.latchedLabel && now < this.latchedLabel.until) {
+      return { label: this.latchedLabel.label, confidence: 0.9, source: 'rule' }
+    }
+
+    const f = getFingerStates(lm)
+    const scale = getHandScale(lm)
+    const maxAge = 750 // ms
+
+    // Track pinky for J (only pinky extended)
+    if (!f.index && !f.middle && !f.ring && f.pinky) {
+      this.pinkyTrail.push({ x: lm[20].x, y: lm[20].y, t: now })
+      this.pinkyTrail = this.pinkyTrail.filter((p) => now - p.t <= maxAge)
+
+      if (this.pinkyTrail.length >= 5) {
+        const first = this.pinkyTrail[0]
+        const last = this.pinkyTrail[this.pinkyTrail.length - 1]
+        const dx = Math.abs(last.x - first.x) / scale
+        const dy = Math.abs(last.y - first.y) / scale
+        const totalMove = Math.hypot(dx, dy)
+
+        // Any clear curved/sweeping motion of pinky triggers J
+        if (totalMove > 0.36 && (dy > 0.16 || dx > 0.25)) {
+          this.latchedLabel = { label: 'J', until: now + 900 }
+          this.pinkyTrail = []
+          return { label: 'J', confidence: 0.9, source: 'rule' }
+        }
+      }
+    } else {
+      this.pinkyTrail = []
+    }
+
+    // Track index for Z (only index extended)
+    if (!f.thumb && f.index && !f.middle && !f.ring && !f.pinky) {
+      this.indexTrail.push({ x: lm[8].x, y: lm[8].y, t: now })
+      this.indexTrail = this.indexTrail.filter((p) => now - p.t <= maxAge)
+
+      if (this.indexTrail.length >= 6) {
+        let minX = Infinity
+        let maxX = -Infinity
+        let minY = Infinity
+        let maxY = -Infinity
+        for (const p of this.indexTrail) {
+          if (p.x < minX) minX = p.x
+          if (p.x > maxX) maxX = p.x
+          if (p.y < minY) minY = p.y
+          if (p.y > maxY) maxY = p.y
+        }
+        const spanX = (maxX - minX) / scale
+        const spanY = (maxY - minY) / scale
+
+        if (spanX > 0.48 && spanY > 0.2) {
+          this.latchedLabel = { label: 'Z', until: now + 900 }
+          this.indexTrail = []
+          return { label: 'Z', confidence: 0.88, source: 'rule' }
+        }
+      }
+    } else {
+      this.indexTrail = []
+    }
+
+    return null
+  }
+}
+
+const motionTracker = new MotionTracker()
+
+export function resetMotionTracker(): void {
+  motionTracker.reset()
+}
+
+/**
  * Rule-based classifier for SIBI (1-hand numbers 0-9 & letters A-Z).
  */
 function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult | null {
+  // Check dynamic J / Z motion first
+  const dynamicPred = motionTracker.checkDynamic(lm, category)
+  if (dynamicPred) return dynamicPred
+
   const f = getFingerStates(lm)
   const scale = getHandScale(lm)
   const dir = getHandDirection(lm)
@@ -34,47 +127,38 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
   const dThumbPinkyPip = dist2D(lm[4], lm[18]) / scale
 
   const isHorizontal = Math.abs(dir.dx) > Math.abs(dir.dy) * 1.05
+  const isTiltedForJ = Math.abs(dir.dx) > Math.abs(dir.dy) * 0.65 || dir.dy > 0.15
   const isPointingDown = dir.dy > 0.35
 
   // ─── NUMBERS (SIBI 0-9) ───────────────────────────────────────────
   if (category === 'NUMBERS') {
-    // 5: all 5 fingers open
     if (f.thumb && f.index && f.middle && f.ring && f.pinky) {
       return { label: '5', confidence: 0.95, source: 'rule' }
     }
-    // 9: thumb touches index, middle+ring+pinky up
     if (!f.index && f.middle && f.ring && f.pinky && dThumbIndex < 0.62) {
       return { label: '9', confidence: 0.91, source: 'rule' }
     }
-    // 8: thumb touches middle, index+ring+pinky up
     if (f.index && !f.middle && f.ring && f.pinky && dThumbMiddle < 0.65) {
       return { label: '8', confidence: 0.89, source: 'rule' }
     }
-    // 7: thumb touches ring, index+middle+pinky up
     if (f.index && f.middle && !f.ring && f.pinky && dThumbRing < 0.65) {
       return { label: '7', confidence: 0.89, source: 'rule' }
     }
-    // 6: thumb touches pinky, index+middle+ring up
     if (f.index && f.middle && f.ring && !f.pinky && (dThumbPinky < 0.68 || !f.thumb)) {
       return { label: '6', confidence: 0.9, source: 'rule' }
     }
-    // 4: 4 fingers up, thumb folded
     if (!f.thumb && f.index && f.middle && f.ring && f.pinky) {
       return { label: '4', confidence: 0.93, source: 'rule' }
     }
-    // 3: thumb + index + middle up
     if (f.thumb && f.index && f.middle && !f.ring && !f.pinky) {
       return { label: '3', confidence: 0.92, source: 'rule' }
     }
-    // 2: index + middle up
     if (!f.thumb && f.index && f.middle && !f.ring && !f.pinky) {
       return { label: '2', confidence: 0.93, source: 'rule' }
     }
-    // 1: index up only
     if (!f.thumb && f.index && !f.middle && !f.ring && !f.pinky) {
       return { label: '1', confidence: 0.94, source: 'rule' }
     }
-    // 0: fingers curved/closed touching thumb
     if (!f.index && !f.middle && !f.ring && !f.pinky) {
       return { label: '0', confidence: 0.88, source: 'rule' }
     }
@@ -82,7 +166,6 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
   }
 
   // ─── LETTERS (SIBI A-Z) ───────────────────────────────────────────
-  // Downward-pointing letters: P, Q
   if (isPointingDown) {
     if (f.index && f.middle && !f.ring && !f.pinky) {
       return { label: 'P', confidence: 0.86, source: 'rule' }
@@ -92,7 +175,6 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     }
   }
 
-  // Horizontal letters: G, H, J (tilted pinky)
   if (isHorizontal) {
     if (f.index && f.middle && !f.ring && !f.pinky) {
       return { label: 'H', confidence: 0.88, source: 'rule' }
@@ -100,19 +182,19 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     if (f.index && !f.middle && !f.ring && !f.pinky) {
       return { label: 'G', confidence: 0.88, source: 'rule' }
     }
-    if (!f.index && !f.middle && !f.ring && f.pinky) {
-      return { label: 'J', confidence: 0.82, source: 'rule' }
+  }
+
+  // J vs I: if pinky only extended, tilted/pointing sideways-down = J, upright = I
+  if (!f.thumb && !f.index && !f.middle && !f.ring && f.pinky) {
+    if (isTiltedForJ) {
+      return { label: 'J', confidence: 0.86, source: 'rule' }
     }
+    return { label: 'I', confidence: 0.93, source: 'rule' }
   }
 
   // Y: thumb + pinky extended
   if (f.thumb && !f.index && !f.middle && !f.ring && f.pinky) {
     return { label: 'Y', confidence: 0.94, source: 'rule' }
-  }
-
-  // I: pinky only extended
-  if (!f.thumb && !f.index && !f.middle && !f.ring && f.pinky) {
-    return { label: 'I', confidence: 0.93, source: 'rule' }
   }
 
   // L: thumb + index extended
@@ -130,7 +212,7 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     return { label: 'W', confidence: 0.92, source: 'rule' }
   }
 
-  // B (or 4 in ALL mode): 4 fingers straight up, thumb folded
+  // B (or 4 in ALL mode)
   if (!f.thumb && f.index && f.middle && f.ring && f.pinky) {
     const spread =
       (dist2D(lm[8], lm[12]) + dist2D(lm[12], lm[16]) + dist2D(lm[16], lm[20])) / (3 * scale)
@@ -140,36 +222,31 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     return { label: 'B', confidence: 0.92, source: 'rule' }
   }
 
-  // 5 in ALL mode, or B fallback if thumb slightly out
   if (f.thumb && f.index && f.middle && f.ring && f.pinky) {
     return { label: category === 'ALL' ? '5' : 'B', confidence: 0.9, source: 'rule' }
   }
 
-  // K, R, U, V: index + middle extended, ring + pinky curled
+  // K, R, U, V
   if (f.index && f.middle && !f.ring && !f.pinky) {
-    // K: thumb extended or touching middle finger PIP while index+middle open
     if ((f.thumb || dThumbMiddlePip < 0.48) && dIndexMiddle > 0.28) {
       return { label: 'K', confidence: 0.86, source: 'rule' }
     }
-    // R: index and middle crossed
     const mcpDx = lm[5].x - lm[9].x
     const tipDx = lm[8].x - lm[12].x
     if (mcpDx * tipDx < 0 || dIndexMiddle < 0.19) {
       return { label: 'R', confidence: 0.85, source: 'rule' }
     }
-    // U: index and middle straight and close together
     if (dIndexMiddle < 0.35) {
       return { label: 'U', confidence: 0.9, source: 'rule' }
     }
-    // V: index and middle spread apart
     return { label: 'V', confidence: 0.93, source: 'rule' }
   }
 
-  // D (or Z when tilted diagonally / 1 in ALL mode): index only up
+  // D / Z / 1
   if (!f.thumb && f.index && !f.middle && !f.ring && !f.pinky) {
     const indexTilt = Math.abs(lm[8].x - lm[5].x) / scale
     if (indexTilt > 0.48 && category === 'LETTERS') {
-      return { label: 'Z', confidence: 0.8, source: 'rule' }
+      return { label: 'Z', confidence: 0.82, source: 'rule' }
     }
     if (dThumbMiddle < 0.56) {
       return { label: 'D', confidence: 0.91, source: 'rule' }
@@ -177,7 +254,7 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     return { label: category === 'ALL' ? '1' : 'D', confidence: 0.88, source: 'rule' }
   }
 
-  // X: index finger hooked (curved), others curled
+  // X: index hooked
   if (!f.index && f.indexCurved && !f.middle && !f.ring && !f.pinky) {
     const idxPip = jointAngle(lm[5], lm[6], lm[7])
     const idxTipHigher = lm[7].y < lm[11].y - 0.08 * scale
@@ -191,48 +268,28 @@ function classifySIBI(lm: Landmark[], category: SignCategory): PredictionResult 
     const indexPipAngle = jointAngle(lm[5], lm[6], lm[7])
     const middlePipAngle = jointAngle(lm[9], lm[10], lm[11])
 
-    // O: fingertips meeting thumb in circle
     if (dThumbIndex < 0.4 && dThumbMiddle < 0.52 && indexPipAngle > 75) {
       return { label: 'O', confidence: 0.89, source: 'rule' }
     }
-
-    // C: curved hand with visible C-opening between thumb and index
-    if (
-      dThumbIndex >= 0.4 &&
-      dThumbIndex < 1.15 &&
-      indexPipAngle > 80 &&
-      middlePipAngle > 80
-    ) {
+    if (dThumbIndex >= 0.4 && dThumbIndex < 1.15 && indexPipAngle > 80 && middlePipAngle > 80) {
       return { label: 'C', confidence: 0.87, source: 'rule' }
     }
-
-    // A: thumb resting upright beside index finger
     const thumbBesideIndex = lm[4].y < lm[6].y + 0.06 * scale && dThumbIndexPip < 0.62
     if (thumbBesideIndex && (f.thumb || f.thumbHalf)) {
       return { label: 'A', confidence: 0.88, source: 'rule' }
     }
-
-    // T: thumb tucked between index & middle
     if (dThumbIndexPip < 0.42 && dThumbMiddlePip < 0.42 && lm[4].y <= lm[10].y + 0.08 * scale) {
       return { label: 'T', confidence: 0.8, source: 'rule' }
     }
-
-    // M: thumb tucked deep near pinky/ring
     if (dThumbPinkyPip < 0.44 && lm[4].y > lm[6].y) {
       return { label: 'M', confidence: 0.78, source: 'rule' }
     }
-
-    // N: thumb tucked under index & middle (near ring PIP)
     if (dThumbRingPip < 0.44 && lm[4].y > lm[6].y) {
       return { label: 'N', confidence: 0.78, source: 'rule' }
     }
-
-    // E: fingertips curled above folded thumb
     if (lm[4].y > lm[8].y && lm[4].y > lm[12].y) {
       return { label: 'E', confidence: 0.82, source: 'rule' }
     }
-
-    // S: tight fist with thumb across front
     return { label: 'S', confidence: 0.84, source: 'rule' }
   }
 
@@ -280,6 +337,8 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
     const twoFingers2 = f2.index && f2.middle && !f2.ring && !f2.pinky
     const threeFingers1 = f1.index && f1.middle && f1.ring && !f1.pinky
     const threeFingers2 = f2.index && f2.middle && f2.ring && !f2.pinky
+    const openPalm1 = f1.index && f1.middle && f1.ring && f1.pinky
+    const openPalm2 = f2.index && f2.middle && f2.ring && f2.pinky
     const closedOrCurved1 = !f1.index && !f1.middle && !f1.ring && !f1.pinky
     const closedOrCurved2 = !f2.index && !f2.middle && !f2.ring && !f2.pinky
 
@@ -287,6 +346,27 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
     const dir2 = getHandDirection(h2)
     const h1Horiz = Math.abs(dir1.dx) > Math.abs(dir1.dy)
     const h2Horiz = Math.abs(dir2.dx) > Math.abs(dir2.dy)
+
+    // M & N MUST be checked BEFORE W!
+    // M: 3 fingers (index+middle+ring, pinky folded) touching/resting on other open palm (4-5 fingers)
+    if ((threeFingers1 && openPalm2) || (threeFingers2 && openPalm1)) {
+      const mHand = threeFingers1 ? h1 : h2
+      const palmHand = threeFingers1 ? h2 : h1
+      const tipToPalm = dist2D(mHand[12], palmHand[9]) / avgScale
+      if (palmsDist < 1.65 || tipToPalm < 0.95) {
+        return { label: 'M', confidence: 0.9, source: 'rule' }
+      }
+    }
+
+    // N: 2 fingers (index+middle, ring & pinky folded) touching/resting on other open palm (4-5 fingers)
+    if ((twoFingers1 && openPalm2) || (twoFingers2 && openPalm1)) {
+      const nHand = twoFingers1 ? h1 : h2
+      const palmHand = twoFingers1 ? h2 : h1
+      const tipToPalm = dist2D(nHand[8], palmHand[9]) / avgScale
+      if (palmsDist < 1.65 || tipToPalm < 0.95) {
+        return { label: 'N', confidence: 0.89, source: 'rule' }
+      }
+    }
 
     // A: both index fingertips meeting at top + thumbs close below
     if (onlyIndex1 && onlyIndex2 && indexTipsDist < 0.55 && thumbTipsDist < 0.8) {
@@ -322,9 +402,19 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
       return { label: 'G', confidence: 0.86, source: 'rule' }
     }
 
-    // W: both hands showing 2-3 fingers open and thumbs/indexes meeting
-    if (f1.index && f1.middle && f2.index && f2.middle && thumbTipsDist < 0.78) {
-      return { label: 'W', confidence: 0.87, source: 'rule' }
+    // W: BOTH hands upright forming V / 2-3 fingers (NOT an open 4-5 finger flat palm!) & thumbs meeting
+    const bothUpright = dir1.dy < 0.15 && dir2.dy < 0.15
+    if (
+      !openPalm1 &&
+      !openPalm2 &&
+      f1.index &&
+      f1.middle &&
+      f2.index &&
+      f2.middle &&
+      bothUpright &&
+      thumbTipsDist < 0.72
+    ) {
+      return { label: 'W', confidence: 0.88, source: 'rule' }
     }
 
     // F, K, Y: one hand 2 fingers (index+middle), other hand 1 index finger
@@ -333,30 +423,13 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
       const iHand = twoFingers1 ? h2 : h1
       const vHoriz = twoFingers1 ? h1Horiz : h2Horiz
 
-      // F: 2 fingers horizontal touching top of upright index
       if (vHoriz && dist2D(vHand[8], iHand[8]) / avgScale < 0.75) {
         return { label: 'F', confidence: 0.85, source: 'rule' }
       }
-      // Y: index touching bottom/base of V-hand
       if (dist2D(iHand[8], vHand[9]) / avgScale < 0.72 && iHand[8].y > vHand[8].y) {
         return { label: 'Y', confidence: 0.85, source: 'rule' }
       }
-      // K: V-hand touching side/middle of upright index
       return { label: 'K', confidence: 0.84, source: 'rule' }
-    }
-
-    // M: 3 fingers touching other open palm (4-5 fingers)
-    if ((threeFingers1 && f2.extendedCount >= 4) || (threeFingers2 && f1.extendedCount >= 4)) {
-      if (palmsDist < 1.25) {
-        return { label: 'M', confidence: 0.86, source: 'rule' }
-      }
-    }
-
-    // N: 2 fingers touching other open palm (4-5 fingers)
-    if ((twoFingers1 && f2.extendedCount >= 4) || (twoFingers2 && f1.extendedCount >= 4)) {
-      if (palmsDist < 1.25) {
-        return { label: 'N', confidence: 0.85, source: 'rule' }
-      }
     }
 
     // B: one index upright + other hand 3-4 fingers touching side
@@ -374,15 +447,12 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
       const cThumbIndex = dist2D(cHand[4], cHand[8]) / cScale
 
       if (palmsDist < 1.25) {
-        // Q: index touching bottom of O-hand
         if (cThumbIndex < 0.45 && iHand[8].y > cHand[9].y) {
           return { label: 'Q', confidence: 0.83, source: 'rule' }
         }
-        // P: curved hand touching near top tip of upright index
         if (dist2D(cHand[8], iHand[8]) / avgScale < 0.65 && cHand[9].y < iHand[5].y) {
           return { label: 'P', confidence: 0.84, source: 'rule' }
         }
-        // D: curved hand forming D-belly beside upright index
         return { label: 'D', confidence: 0.84, source: 'rule' }
       }
     }
@@ -393,12 +463,18 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
   // ─── 1 HAND DETECTED (BISINDO 0-5 & 1-hand letters) ──────────────
   if (hands.length === 1) {
     const lm = hands[0]
+
+    // Check dynamic J / Z motion first!
+    const dynamicPred = motionTracker.checkDynamic(lm, category)
+    if (dynamicPred) return dynamicPred
+
     const f = getFingerStates(lm)
     const scale = getHandScale(lm)
     const dir = getHandDirection(lm)
     const dThumbIndex = dist2D(lm[4], lm[8]) / scale
     const dIndexMiddle = dist2D(lm[8], lm[12]) / scale
     const isHorizontal = Math.abs(dir.dx) > Math.abs(dir.dy) * 1.02
+    const isTiltedForJ = Math.abs(dir.dx) > Math.abs(dir.dy) * 0.65 || dir.dy > 0.15
 
     if (category === 'NUMBERS') {
       if (f.thumb && f.index && f.middle && f.ring && f.pinky) return { label: '5', confidence: 0.95, source: 'rule' }
@@ -416,12 +492,11 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
     if (isHorizontal && f.index && f.middle && f.ring && !f.pinky) {
       return { label: 'E', confidence: 0.89, source: 'rule' }
     }
-    // J: pinky tilted sideways
-    if (isHorizontal && !f.index && !f.middle && !f.ring && f.pinky) {
-      return { label: 'J', confidence: 0.83, source: 'rule' }
-    }
-    // I: pinky up
+    // J vs I: pinky only extended -> tilted/moving = J, upright = I
     if (!f.thumb && !f.index && !f.middle && !f.ring && f.pinky) {
+      if (isTiltedForJ) {
+        return { label: 'J', confidence: 0.86, source: 'rule' }
+      }
       return { label: 'I', confidence: 0.93, source: 'rule' }
     }
     // L: thumb + index
@@ -440,7 +515,7 @@ function classifyBISINDO(hands: Landmark[][], category: SignCategory): Predictio
     if (!f.thumb && f.index && !f.middle && !f.ring && !f.pinky) {
       const indexTilt = Math.abs(lm[8].x - lm[5].x) / scale
       if (indexTilt > 0.45 && category === 'LETTERS') {
-        return { label: 'Z', confidence: 0.8, source: 'rule' }
+        return { label: 'Z', confidence: 0.82, source: 'rule' }
       }
       if (category === 'ALL') return { label: '1', confidence: 0.91, source: 'rule' }
     }

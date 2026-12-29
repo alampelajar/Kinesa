@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SignCategory, SignSystem } from '../data/signs'
 import type { CustomSample } from '../utils/customTrainer'
 import { getFingerStates, type FingerStates, type Landmark } from '../utils/handGeometry'
-import { classifyHands, PredictionSmoother, type PredictionResult } from '../utils/signClassifier'
+import {
+  classifyHands,
+  PredictionSmoother,
+  resetMotionTracker,
+  type PredictionResult,
+} from '../utils/signClassifier'
 
 const HAND_CONNECTIONS: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -72,6 +77,7 @@ export function HandCamera({
   // Reset smoother when switching system or category
   useEffect(() => {
     smootherRef.current.reset()
+    resetMotionTracker()
     holdStateRef.current = { label: null, since: 0, committed: false }
     setPrediction(null)
     setHoldProgress(0)

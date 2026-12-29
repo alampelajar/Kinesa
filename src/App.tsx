@@ -346,7 +346,7 @@ export default function App() {
                     <SignVisual
                       system={system}
                       label={selectedSign.label}
-                      className="h-36 w-full shrink-0 sm:h-32 sm:w-36"
+                      className="h-44 w-full shrink-0 sm:h-44 sm:w-44"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
