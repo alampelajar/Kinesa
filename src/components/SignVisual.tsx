@@ -627,6 +627,7 @@ interface SignVisualProps {
 }
 
 const BISINDO_SHARED_SINGLE_HAND = new Set(['C', 'I', 'J', 'L', 'O', 'V'])
+const BISINDO_REALISTIC_JPG = new Set(['A', 'B', 'D', 'E', 'F'])
 
 function getRealisticHandImage(system: SignSystem, label: string): string | null {
   if (system === 'SIBI') {
@@ -637,6 +638,10 @@ function getRealisticHandImage(system: SignSystem, label: string): string | null
     if (label === '6') return '/signs/sibi/W.svg'
     if (label === '9') return '/signs/sibi/F.svg'
     return null
+  }
+  // BISINDO realistic hand illustrations (generated / custom local images)
+  if (BISINDO_REALISTIC_JPG.has(label)) {
+    return `/signs/bisindo/${label}.jpg`
   }
   // BISINDO 1-hand signs that share the exact same manual handshape (per GERKATIN poster)
   if (label === 'U') return '/signs/sibi/Y.svg'
